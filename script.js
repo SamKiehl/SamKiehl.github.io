@@ -31,6 +31,7 @@ const playerDiv = document.getElementById("Players");
 const keepScreenAwake = document.getElementById("NoSleep");
 const addPlayerBtn = document.getElementById("AddPlayer");
 const resetBtn = document.getElementById("ResetGame");
+const clearPlayersBtn = document.getElementById("ClearPlayers");
 const toggleLayoutBtn = document.getElementById("ToggleLayout");
 const randomPlayerBtn = document.getElementById("RandomPlayer");
 const rollD6Btn = document.getElementById("RollD6");
@@ -53,8 +54,8 @@ const removePlayerBtn = document.getElementById("RemovePlayerBtn");
 // Toolbar Hide / Unhide
 toggleToolbarBtn.addEventListener("click", () => {
     const isHidden = controlsEl.classList.toggle("hidden");
-    playerDiv.classList.toggle("toolbar-hidden", isHidden);
-    toggleToolbarBtn.textContent = isHidden ? "▼ Menu" : "▲ Hide";
+    toggleToolbarBtn.classList.toggle("floating-center", isHidden);
+    toggleToolbarBtn.textContent = isHidden ? "☰" : "✕";
 });
 
 // Populate color swatches
@@ -95,7 +96,7 @@ toggleLayoutBtn.addEventListener("click", () => {
     refreshPlayerObjects();
 });
 
-// Add / Remove / Reset
+// Add / Remove / Clear / Reset
 addPlayerBtn.addEventListener("click", () => {
     if (playerObjects.length >= 6) {
         showToast("Max 6 players");
@@ -117,6 +118,15 @@ const removePlayer = (id) => {
     playerObjects.forEach((p) => delete p.commanderDamage[id]);
     refreshPlayerObjects();
 };
+
+clearPlayersBtn.addEventListener("click", () => {
+    if (playerObjects.length === 0) return;
+    if (!confirm("Remove all players?")) return;
+    playerObjects = [];
+    nextId = 1;
+    refreshPlayerObjects();
+    showToast("All Players Removed");
+});
 
 resetBtn.addEventListener("click", () => {
     if (playerObjects.length === 0) return;

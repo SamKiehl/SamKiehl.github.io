@@ -2,10 +2,10 @@
   "name": "MTG Life Tracker",
   "short_name": "LifeTracker",
   "start_url": "./index.html",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
-  "background_color": "#101010",
-  "theme_color": "#16161a",
+  "background_color": "#0b0b0e",
+  "theme_color": "#101013",
   "icons": [
     {
       "src": "icon-192.png",
