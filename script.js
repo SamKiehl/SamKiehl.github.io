@@ -29,6 +29,7 @@ const controlsEl = document.getElementById("Controls");
 const toggleToolbarBtn = document.getElementById("ToggleToolbar");
 const playerDiv = document.getElementById("Players");
 const keepScreenAwake = document.getElementById("NoSleep");
+const fullscreenBtn = document.getElementById("FullscreenBtn");
 const addPlayerBtn = document.getElementById("AddPlayer");
 const resetBtn = document.getElementById("ResetGame");
 const clearPlayersBtn = document.getElementById("ClearPlayers");
@@ -83,29 +84,28 @@ keepScreenAwake.addEventListener("click", () => {
     keepScreenAwake.classList.toggle("active", noSleepOn);
     keepScreenAwake.textContent = noSleepOn ? "Awake: On" : "Awake: Off";
 
-    const fullscreenBtn = document.getElementById("FullscreenBtn");
-
-    fullscreenBtn.addEventListener("click", () => {
-        if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen().catch((err) => {
-                console.error(`Fullscreen error: ${err.message}`);
-            });
-        } else {
-            document.exitFullscreen();
-        }
-    });
-
-    document.addEventListener("fullscreenchange", () => {
-        const isFull = !!document.fullscreenElement;
-        fullscreenBtn.classList.toggle("active", isFull);
-        fullscreenBtn.textContent = isFull ? "Exit Full" : "Fullscreen";
-    });
-
     if (noSleepOn) {
         requestWakeLock();
     } else {
         releaseWakeLock();
     }
+});
+
+// Fullscreen toggle button
+fullscreenBtn.addEventListener("click", () => {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch((err) => {
+            console.error(`Fullscreen error: ${err.message}`);
+        });
+    } else {
+        document.exitFullscreen();
+    }
+});
+
+document.addEventListener("fullscreenchange", () => {
+    const isFull = !!document.fullscreenElement;
+    fullscreenBtn.classList.toggle("active", isFull);
+    fullscreenBtn.textContent = isFull ? "Exit Full" : "Fullscreen";
 });
 
 // 5- and 6-Player Layout Toggle (shared orientation)
@@ -218,6 +218,9 @@ const startLifeHold = (event, id, direction) => {
 };
 
 const endLifeHold = (event, id, direction) => {
+    if (event.currentTarget && typeof event.currentTarget.blur === "function") {
+        event.currentTarget.blur();
+    }
     if (!holdTimeout && !holdInterval && !didHold) return;
     const wasHold = didHold;
     clearHoldTimers();
@@ -244,6 +247,9 @@ const startCmdrHold = (event, targetId, attackerId, direction) => {
 };
 
 const endCmdrHold = (event, targetId, attackerId, direction) => {
+    if (event.currentTarget && typeof event.currentTarget.blur === "function") {
+        event.currentTarget.blur();
+    }
     if (!holdTimeout && !holdInterval && !didHold) return;
     const wasHold = didHold;
     clearHoldTimers();
