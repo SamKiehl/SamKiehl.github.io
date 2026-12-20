@@ -1,14 +1,33 @@
 let noSleepOn = false;
 let wakeLock = null;
+let nextId = 1;
+const startingLife = 40;
+let playerObjects = [];
+let activeCmdrTargetId = null;
+let toastTimer = null;
 
 const playerDiv = document.getElementById("Players");
 const keepScreenAwake = document.getElementById("NoSleep");
-const addPlayer = document.getElementById("AddPlayer");
+const addPlayerBtn = document.getElementById("AddPlayer");
+const resetBtn = document.getElementById("ResetGame");
+const firstPlayerBtn = document.getElementById("FirstPlayer");
+const rollD6Btn = document.getElementById("RollD6");
+const rollD20Btn = document.getElementById("RollD20");
+const toastEl = document.getElementById("Toast");
 
-const startingLife = 40;
-let numPlayers = 0;
-const playerObjects = [];
+const cmdrModal = document.getElementById("CmdrModal");
+const cmdrTitle = document.getElementById("CmdrTitle");
+const cmdrList = document.getElementById("CmdrList");
+const closeCmdrBtn = document.getElementById("CloseCmdr");
 
+const showToast = (msg) => {
+    toastEl.textContent = msg;
+    toastEl.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2500);
+};
+
+// Wake lock
 keepScreenAwake.addEventListener("change", () => {
     if (noSleepOn) {
         releaseWakeLock();
@@ -19,33 +38,134 @@ keepScreenAwake.addEventListener("change", () => {
     }
 });
 
-addPlayer.addEventListener("click", () => {
-    if (numPlayers >= 6) return; // Keeps grid legible on mobile
-    numPlayers++;
-    playerObjects.push(generateNewPlayer(startingLife, numPlayers));
+// Add / Remove / Reset
+addPlayerBtn.addEventListener("click", () => {
+    if (playerObjects.length >= 6) {
+        showToast("Max 6 players");
+        return;
+    }
+    const id = nextId++;
+    playerObjects.push({
+        id,
+        name: `Player ${id}`,
+        life: startingLife,
+        commanderDamage: {} // { [attackerId]: amount }
+    });
     refreshPlayerObjects();
 });
 
-const generateNewPlayer = (startingLife, number) => {
-    return {
-        name: `Player ${number}`,
-        index: number - 1,
-        life: startingLife,
-        addLife(amount) {
-            this.life += amount;
-        }
-    };
-};
-
-const addLife = (playerNumber, amount) => {
-    playerObjects[playerNumber].addLife(amount);
+const removePlayer = (id) => {
+    playerObjects = playerObjects.filter((p) => p.id !== id);
+    playerObjects.forEach((p) => delete p.commanderDamage[id]);
     refreshPlayerObjects();
 };
 
+resetBtn.addEventListener("click", () => {
+    if (playerObjects.length === 0) return;
+    if (!confirm("Reset all life totals to 40 and clear commander damage?")) return;
+    playerObjects.forEach((p) => {
+        p.life = startingLife;
+        p.commanderDamage = {};
+    });
+    refreshPlayerObjects();
+    showToast("Game Reset");
+});
+
+// Dice & First Player
+rollD6Btn.addEventListener("click", () => {
+    showToast(`D6 Roll: ${Math.floor(Math.random() * 6) + 1}`);
+});
+
+rollD20Btn.addEventListener("click", () => {
+    showToast(`D20 Roll: ${Math.floor(Math.random() * 20) + 1}`);
+});
+
+firstPlayerBtn.addEventListener("click", () => {
+    if (playerObjects.length === 0) return;
+    const cards = Array.from(document.querySelectorAll(".player"));
+    cards.forEach((c) => c.classList.remove("winner"));
+
+    const winnerIdx = Math.floor(Math.random() * playerObjects.length);
+    cards[winnerIdx].classList.add("winner");
+    showToast(`${playerObjects[winnerIdx].name} goes first!`);
+});
+
+// Life adjustments
+const addLife = (id, amount) => {
+    const p = playerObjects.find((x) => x.id === id);
+    if (!p) return;
+    p.life += amount;
+    refreshPlayerObjects();
+};
+
+// Commander Damage Modal
+const openCmdrModal = (targetId) => {
+    activeCmdrTargetId = targetId;
+    const target = playerObjects.find((p) => p.id === targetId);
+    if (!target) return;
+    cmdrTitle.textContent = `Cmdr Damage to ${target.name}`;
+    renderCmdrList(target);
+    cmdrModal.classList.remove("hidden");
+};
+
+const renderCmdrList = (target) => {
+    const opponents = playerObjects.filter((p) => p.id !== target.id);
+    if (opponents.length === 0) {
+        cmdrList.innerHTML = `<div class="cmdr-row">No opponents yet.</div>`;
+        return;
+    }
+    cmdrList.innerHTML = opponents
+        .map((opp) => {
+            const dmg = target.commanderDamage[opp.id] || 0;
+            const lethalClass = dmg >= 21 ? "lethal" : "";
+            return `
+                <div class="cmdr-row ${lethalClass}">
+                    <span>From ${opp.name}</span>
+                    <div class="cmdr-controls">
+                        <button class="cmdr-minus" onclick="changeCmdrDmg(${target.id}, ${opp.id}, -1)">-</button>
+                        <span>${dmg}</span>
+                        <button class="cmdr-plus" onclick="changeCmdrDmg(${target.id}, ${opp.id}, 1)">+</button>
+                    </div>
+                </div>
+            `;
+        })
+        .join("");
+};
+
+const changeCmdrDmg = (targetId, attackerId, delta) => {
+    const target = playerObjects.find((p) => p.id === targetId);
+    if (!target) return;
+    const current = target.commanderDamage[attackerId] || 0;
+    const next = Math.max(0, current + delta);
+    target.commanderDamage[attackerId] = next;
+    if (next !== current) {
+        // Optional: also sync life total with commander damage
+        target.life -= (next - current);
+    }
+    renderCmdrList(target);
+    refreshPlayerObjects();
+};
+
+closeCmdrBtn.addEventListener("click", () => {
+    cmdrModal.classList.add("hidden");
+    activeCmdrTargetId = null;
+});
+
+// Tabletop rotation mapping
 const getRotationClass = (index, total) => {
-    // Flip players in the top half of the screen so they face the opposite edge
     if (total === 2 && index === 0) return "rotate-180";
-    if (total >= 3 && total <= 6 && index < 2) return "rotate-180";
+    if ((total === 3 || total === 4) && index < 2) return "rotate-180";
+    if (total === 5) {
+        if (index < 2) return "rotate-180";
+        if (index === 4) return "rotate-90"; // Sideways player at the end of the 4-person table
+        return "";
+    }
+    if (total === 6) {
+        if (index === 0) return "rotate-180";     // Top head
+        if (index === 1 || index === 3) return "rotate-90";     // Left edge
+        if (index === 2 || index === 4) return "rotate-neg-90"; // Right edge
+        return "";                                 // Bottom head
+    }
     return "";
 };
 
@@ -56,15 +176,26 @@ const refreshPlayerObjects = () => {
     playerDiv.innerHTML = playerObjects
         .map((p, i) => {
             const rotateClass = getRotationClass(i, total);
+            const totalCmdr = Object.values(p.commanderDamage).reduce((a, b) => a + b, 0);
+            const cmdrLabel = totalCmdr > 0 ? `Cmdr (${totalCmdr})` : "Cmdr";
+
             return `
                 <div class="player ${rotateClass}">
-                    <div class="player-name">${p.name}</div>
-                    <div class="life">${p.life}</div>
-                    <div class="btn-row">
-                        <button class="minus-big" onclick="addLife(${p.index}, -10)">-10</button>
-                        <button class="minus" onclick="addLife(${p.index}, -1)">-1</button>
-                        <button class="plus" onclick="addLife(${p.index}, 1)">+1</button>
-                        <button class="plus-big" onclick="addLife(${p.index}, 10)">+10</button>
+                    <div class="player-content">
+                        <div class="player-header">
+                            <span class="player-name">${p.name}</span>
+                            <div class="card-actions">
+                                <button class="mini-btn" onclick="openCmdrModal(${p.id})">${cmdrLabel}</button>
+                                <button class="mini-btn remove-btn" onclick="removePlayer(${p.id})">×</button>
+                            </div>
+                        </div>
+                        <div class="life">${p.life}</div>
+                        <div class="btn-row">
+                            <button class="minus-big" onclick="addLife(${p.id}, -10)">-10</button>
+                            <button class="minus" onclick="addLife(${p.id}, -1)">-1</button>
+                            <button class="plus" onclick="addLife(${p.id}, 1)">+1</button>
+                            <button class="plus-big" onclick="addLife(${p.id}, 10)">+10</button>
+                        </div>
                     </div>
                 </div>
             `;
@@ -75,7 +206,6 @@ const refreshPlayerObjects = () => {
 const requestWakeLock = async () => {
     try {
         wakeLock = await navigator.wakeLock.request("screen");
-        console.log("Screen wake lock engaged!");
     } catch (error) {
         console.error(`${error.name}, ${error.message}`);
     }
@@ -83,9 +213,7 @@ const requestWakeLock = async () => {
 
 const releaseWakeLock = () => {
     if (wakeLock !== null) {
-        wakeLock.release().then(() => {
-            console.log("Screen wake lock released.");
-        });
+        wakeLock.release();
         wakeLock = null;
     }
 };

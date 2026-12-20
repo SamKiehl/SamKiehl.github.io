@@ -7,7 +7,7 @@ html, body {
     padding: 0;
     width: 100%;
     height: 100vh;
-    height: 100dvh; /* Accounts for mobile browser address bars */
+    height: 100dvh;
     overflow: hidden;
     background-color: #101010;
     color: goldenrod;
@@ -20,28 +20,62 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 10px;
+    gap: 6px;
+    padding: 6px 8px;
     background-color: #181818;
     border-bottom: 1px solid #333;
     flex-shrink: 0;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
 }
 
-#AddPlayer {
-    background-color: slategray;
+.ctrl-group {
+    display: flex;
+    gap: 4px;
+}
+
+#Controls button {
+    background-color: #2f3842;
     color: goldenrod;
     border: 1px solid goldenrod;
     border-radius: 4px;
-    padding: 4px 10px;
+    padding: 5px 8px;
     font-weight: bold;
-    font-size: 0.9rem;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+
+#Controls button:active {
+    background-color: goldenrod;
+    color: #101010;
 }
 
 .toggle-label {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     user-select: none;
+    white-space: nowrap;
+}
+
+#Toast {
+    position: fixed;
+    top: 48px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: rgba(20, 20, 20, 0.95);
+    color: goldenrod;
+    border: 2px solid goldenrod;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: bold;
+    font-size: 1rem;
+    z-index: 100;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+}
+
+.hidden {
+    display: none !important;
 }
 
 #Players {
@@ -53,7 +87,7 @@ html, body {
     min-width: 0;
 }
 
-/* Dynamic grid layouts based on player count */
+/* Dynamic grid layouts */
 .grid-1 {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr;
@@ -69,16 +103,33 @@ html, body {
     grid-template-rows: 1fr 1fr;
 }
 
-.grid-5, .grid-6 {
+/* 5 players: 2x2 table + 1 sideways at the end */
+.grid-5 {
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(3, 1fr);
+    grid-template-rows: 1fr 1fr 0.85fr;
+}
+
+.grid-5 .player:nth-child(5) {
+    grid-column: 1 / -1;
+}
+
+/* 6 players: 1 top head, 4 along the sides, 1 bottom head */
+.grid-6 {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 0.8fr 1fr 1fr 0.8fr;
+}
+
+.grid-6 .player:nth-child(1),
+.grid-6 .player:nth-child(6) {
+    grid-column: 1 / -1;
 }
 
 .player {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: space-evenly;
+    justify-content: center;
     background-color: black;
     color: goldenrod;
     border-radius: 12px;
@@ -88,25 +139,81 @@ html, body {
     min-height: 0;
     min-width: 0;
     user-select: none;
-    touch-action: manipulation; /* Prevents accidental double-tap zoom */
+    touch-action: manipulation;
+    transition: box-shadow 0.2s, border-color 0.2s;
 }
 
-/* Rotation classes for tabletop orientation */
-.rotate-180 {
+.player.winner {
+    border-color: #fff;
+    box-shadow: 0 0 18px 4px rgba(218, 165, 32, 0.9);
+}
+
+.player-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    width: 100%;
+    height: 100%;
+}
+
+/* Rotation classes applied to inner content so grid cells keep their shape */
+.rotate-180 .player-content {
     transform: rotate(180deg);
 }
 
+.rotate-90 .player-content {
+    transform: rotate(90deg);
+    width: 130px;
+}
+
+.rotate-neg-90 .player-content {
+    transform: rotate(-90deg);
+    width: 130px;
+}
+
+.player-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 4px;
+}
+
 .player-name {
-    font-size: clamp(0.85rem, 2.5vh, 1.3rem);
+    font-size: clamp(0.8rem, 2.2vh, 1.15rem);
     font-weight: bold;
-    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.card-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.mini-btn {
+    background-color: #222;
+    color: goldenrod;
+    border: 1px solid #666;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 0.7rem;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.remove-btn {
+    color: #ff6b6b;
+    border-color: #773333;
 }
 
 .life {
-    font-size: clamp(2.2rem, 8vh, 4.5rem);
+    font-size: clamp(2rem, 7vh, 4rem);
     font-weight: bold;
     line-height: 1;
-    margin: 4px 0;
+    margin: 2px 0;
 }
 
 .btn-row {
@@ -114,7 +221,7 @@ html, body {
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
     width: 100%;
-    max-width: 280px;
+    max-width: 260px;
 }
 
 .btn-row button {
@@ -122,23 +229,87 @@ html, body {
     border-radius: 6px;
     color: white;
     font-weight: bold;
-    font-size: clamp(0.75rem, 2.2vh, 1.1rem);
-    padding: clamp(6px, 1.5vh, 12px) 2px;
+    font-size: clamp(0.7rem, 2vh, 1rem);
+    padding: clamp(5px, 1.2vh, 10px) 2px;
     cursor: pointer;
 }
 
-.minus-big {
-    background-color: maroon;
+.minus-big { background-color: maroon; }
+.minus { background-color: rgb(146, 53, 53); }
+.plus { background-color: rgb(59, 108, 59); }
+.plus-big { background-color: darkgreen; }
+
+/* Commander Damage Modal */
+.modal {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 200;
 }
 
-.minus {
-    background-color: rgb(146, 53, 53);
+.modal-card {
+    background-color: #181818;
+    border: 2px solid goldenrod;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 340px;
+    padding: 14px;
+    color: goldenrod;
 }
 
-.plus {
-    background-color: rgb(59, 108, 59);
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: bold;
+    font-size: 1.05rem;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #333;
+    padding-bottom: 8px;
 }
 
-.plus-big {
-    background-color: darkgreen;
+#CloseCmdr {
+    background-color: slategray;
+    color: white;
+    border: 1px solid white;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-weight: bold;
+    cursor: pointer;
 }
+
+.cmdr-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #2a2a2a;
+}
+
+.cmdr-row.lethal {
+    color: #ff5c5c;
+    font-weight: bold;
+}
+
+.cmdr-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cmdr-controls button {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    border: 1px solid white;
+    font-weight: bold;
+    color: white;
+    cursor: pointer;
+}
+
+.cmdr-minus { background-color: rgb(146, 53, 53); }
+.cmdr-plus { background-color: rgb(59, 108, 59); }
