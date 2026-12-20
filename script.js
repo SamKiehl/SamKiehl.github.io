@@ -53,6 +53,7 @@ const removePlayerBtn = document.getElementById("RemovePlayerBtn");
 // Toolbar Hide / Unhide
 toggleToolbarBtn.addEventListener("click", () => {
     const isHidden = controlsEl.classList.toggle("hidden");
+    playerDiv.classList.toggle("toolbar-hidden", isHidden);
     toggleToolbarBtn.textContent = isHidden ? "▼ Menu" : "▲ Hide";
 });
 
