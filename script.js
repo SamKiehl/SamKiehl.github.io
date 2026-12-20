@@ -4,16 +4,35 @@ let nextId = 1;
 const startingLife = 40;
 let playerObjects = [];
 let activeCmdrTargetId = null;
+let activeEditPlayerId = null;
 let toastTimer = null;
-let fivePlayerLayout = "heads"; // "heads" or "sides" (3x2)
-let sixPlayerLayout = "heads";  // "heads" or "sides" (3x3)
+let highlightTimer = null;
+let layoutMode = "heads"; // Shared between 5 and 6 players: "heads" or "sides"
 
+// Hold-to-change-10 state
+let holdTimeout = null;
+let holdInterval = null;
+let didHold = false;
+
+const presetColors = [
+    "#daa520", // Gold
+    "#f8f6e8", // White
+    "#3b82f6", // Blue
+    "#a855f7", // Black / Purple
+    "#ef4444", // Red
+    "#22c55e", // Green
+    "#14b8a6", // Teal
+    "#f97316"  // Orange
+];
+
+const controlsEl = document.getElementById("Controls");
+const toggleToolbarBtn = document.getElementById("ToggleToolbar");
 const playerDiv = document.getElementById("Players");
 const keepScreenAwake = document.getElementById("NoSleep");
 const addPlayerBtn = document.getElementById("AddPlayer");
 const resetBtn = document.getElementById("ResetGame");
 const toggleLayoutBtn = document.getElementById("ToggleLayout");
-const firstPlayerBtn = document.getElementById("FirstPlayer");
+const randomPlayerBtn = document.getElementById("RandomPlayer");
 const rollD6Btn = document.getElementById("RollD6");
 const rollD20Btn = document.getElementById("RollD20");
 const toastEl = document.getElementById("Toast");
@@ -23,6 +42,32 @@ const cmdrTitle = document.getElementById("CmdrTitle");
 const cmdrList = document.getElementById("CmdrList");
 const closeCmdrBtn = document.getElementById("CloseCmdr");
 
+const editModal = document.getElementById("EditModal");
+const closeEditBtn = document.getElementById("CloseEdit");
+const editNameInput = document.getElementById("EditNameInput");
+const editColorInput = document.getElementById("EditColorInput");
+const colorPresetsDiv = document.getElementById("ColorPresets");
+const saveEditBtn = document.getElementById("SaveEditBtn");
+const removePlayerBtn = document.getElementById("RemovePlayerBtn");
+
+// Toolbar Hide / Unhide
+toggleToolbarBtn.addEventListener("click", () => {
+    const isHidden = controlsEl.classList.toggle("hidden");
+    toggleToolbarBtn.textContent = isHidden ? "▼ Menu" : "▲ Hide";
+});
+
+// Populate color swatches
+colorPresetsDiv.innerHTML = presetColors
+    .map(
+        (c) =>
+            `<button type="button" class="color-swatch" style="background-color: ${c};" onclick="selectPresetColor('${c}')"></button>`
+    )
+    .join("");
+
+const selectPresetColor = (color) => {
+    editColorInput.value = color;
+};
+
 const showToast = (msg) => {
     toastEl.textContent = msg;
     toastEl.classList.remove("hidden");
@@ -30,25 +75,22 @@ const showToast = (msg) => {
     toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2500);
 };
 
-// Wake lock
-keepScreenAwake.addEventListener("change", () => {
+// Wake lock toggle button
+keepScreenAwake.addEventListener("click", () => {
+    noSleepOn = !noSleepOn;
+    keepScreenAwake.classList.toggle("active", noSleepOn);
+    keepScreenAwake.textContent = noSleepOn ? "Awake: On" : "Awake: Off";
+
     if (noSleepOn) {
-        releaseWakeLock();
-        noSleepOn = false;
-    } else {
         requestWakeLock();
-        noSleepOn = true;
+    } else {
+        releaseWakeLock();
     }
 });
 
-// 5- and 6-Player Layout Toggle
+// 5- and 6-Player Layout Toggle (shared orientation)
 toggleLayoutBtn.addEventListener("click", () => {
-    const total = playerObjects.length;
-    if (total === 5) {
-        fivePlayerLayout = fivePlayerLayout === "heads" ? "sides" : "heads";
-    } else if (total === 6) {
-        sixPlayerLayout = sixPlayerLayout === "heads" ? "sides" : "heads";
-    }
+    layoutMode = layoutMode === "heads" ? "sides" : "heads";
     refreshPlayerObjects();
 });
 
@@ -62,8 +104,9 @@ addPlayerBtn.addEventListener("click", () => {
     playerObjects.push({
         id,
         name: `Player ${id}`,
+        color: "#daa520",
         life: startingLife,
-        commanderDamage: {} // { [attackerId]: amount }
+        commanderDamage: {}
     });
     refreshPlayerObjects();
 });
@@ -85,7 +128,7 @@ resetBtn.addEventListener("click", () => {
     showToast("Game Reset");
 });
 
-// Dice & First Player
+// Dice & Random Player
 rollD6Btn.addEventListener("click", () => {
     showToast(`D6 Roll: ${Math.floor(Math.random() * 6) + 1}`);
 });
@@ -94,14 +137,19 @@ rollD20Btn.addEventListener("click", () => {
     showToast(`D20 Roll: ${Math.floor(Math.random() * 20) + 1}`);
 });
 
-firstPlayerBtn.addEventListener("click", () => {
+randomPlayerBtn.addEventListener("click", () => {
     if (playerObjects.length === 0) return;
     const cards = Array.from(document.querySelectorAll(".player"));
     cards.forEach((c) => c.classList.remove("winner"));
 
-    const winnerIdx = Math.floor(Math.random() * playerObjects.length);
-    cards[winnerIdx].classList.add("winner");
-    showToast(`${playerObjects[winnerIdx].name} goes first!`);
+    const chosenIdx = Math.floor(Math.random() * playerObjects.length);
+    cards[chosenIdx].classList.add("winner");
+    showToast(`Random player: ${playerObjects[chosenIdx].name}`);
+
+    clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => {
+        cards.forEach((c) => c.classList.remove("winner"));
+    }, 3000);
 });
 
 // Life adjustments
@@ -109,8 +157,107 @@ const addLife = (id, amount) => {
     const p = playerObjects.find((x) => x.id === id);
     if (!p) return;
     p.life += amount;
-    refreshPlayerObjects();
+    // Update the life number in place so active press-and-hold isn't interrupted
+    const lifeEl = document.getElementById(`life-${id}`);
+    if (lifeEl) {
+        lifeEl.textContent = p.life;
+    } else {
+        refreshPlayerObjects();
+    }
 };
+
+// Tap / Hold-for-10 handlers (Life)
+const clearHoldTimers = () => {
+    clearTimeout(holdTimeout);
+    clearInterval(holdInterval);
+    holdTimeout = null;
+    holdInterval = null;
+};
+
+const startLifeHold = (event, id, direction) => {
+    if (event.type === "mousedown" && event.button !== 0) return;
+    clearHoldTimers();
+    didHold = false;
+
+    holdTimeout = setTimeout(() => {
+        didHold = true;
+        addLife(id, direction * 10);
+        holdInterval = setInterval(() => {
+            addLife(id, direction * 10);
+        }, 450);
+    }, 450);
+};
+
+const endLifeHold = (event, id, direction) => {
+    if (!holdTimeout && !holdInterval && !didHold) return;
+    const wasHold = didHold;
+    clearHoldTimers();
+    didHold = false;
+
+    if (!wasHold && event.type !== "pointerleave" && event.type !== "pointercancel" && event.type !== "mouseleave" && event.type !== "touchcancel") {
+        addLife(id, direction);
+    }
+};
+
+// Tap / Hold-for-10 handlers (Commander Damage)
+const startCmdrHold = (event, targetId, attackerId, direction) => {
+    if (event.type === "mousedown" && event.button !== 0) return;
+    clearHoldTimers();
+    didHold = false;
+
+    holdTimeout = setTimeout(() => {
+        didHold = true;
+        changeCmdrDmg(targetId, attackerId, direction * 10);
+        holdInterval = setInterval(() => {
+            changeCmdrDmg(targetId, attackerId, direction * 10);
+        }, 450);
+    }, 450);
+};
+
+const endCmdrHold = (event, targetId, attackerId, direction) => {
+    if (!holdTimeout && !holdInterval && !didHold) return;
+    const wasHold = didHold;
+    clearHoldTimers();
+    didHold = false;
+
+    if (!wasHold && event.type !== "pointerleave" && event.type !== "pointercancel" && event.type !== "mouseleave" && event.type !== "touchcancel") {
+        changeCmdrDmg(targetId, attackerId, direction);
+    }
+};
+
+// Edit Player Name, Color & Remove Modal
+const openEditModal = (playerId) => {
+    const p = playerObjects.find((x) => x.id === playerId);
+    if (!p) return;
+    activeEditPlayerId = playerId;
+    editNameInput.value = p.name;
+    editColorInput.value = p.color;
+    editModal.classList.remove("hidden");
+    editNameInput.focus();
+};
+
+saveEditBtn.addEventListener("click", () => {
+    const p = playerObjects.find((x) => x.id === activeEditPlayerId);
+    if (!p) return;
+    const trimmed = editNameInput.value.trim();
+    if (trimmed) p.name = trimmed;
+    p.color = editColorInput.value;
+    editModal.classList.add("hidden");
+    activeEditPlayerId = null;
+    refreshPlayerObjects();
+});
+
+removePlayerBtn.addEventListener("click", () => {
+    if (activeEditPlayerId === null) return;
+    removePlayer(activeEditPlayerId);
+    editModal.classList.add("hidden");
+    activeEditPlayerId = null;
+});
+
+closeEditBtn.addEventListener("click", () => {
+    editModal.classList.add("hidden");
+    activeEditPlayerId = null;
+});
 
 // Commander Damage Modal
 const openCmdrModal = (targetId) => {
@@ -133,12 +280,24 @@ const renderCmdrList = (target) => {
             const dmg = target.commanderDamage[opp.id] || 0;
             const lethalClass = dmg >= 21 ? "lethal" : "";
             return `
-                <div class="cmdr-row ${lethalClass}">
+                <div class="cmdr-row ${lethalClass}" id="cmdr-row-${target.id}-${opp.id}">
                     <span>From ${opp.name}</span>
                     <div class="cmdr-controls">
-                        <button class="cmdr-minus" onclick="changeCmdrDmg(${target.id}, ${opp.id}, -1)">-</button>
-                        <span>${dmg}</span>
-                        <button class="cmdr-plus" onclick="changeCmdrDmg(${target.id}, ${opp.id}, 1)">+</button>
+                        <button class="cmdr-minus"
+                            onpointerdown="startCmdrHold(event, ${target.id}, ${opp.id}, -1)"
+                            onpointerup="endCmdrHold(event, ${target.id}, ${opp.id}, -1)"
+                            onpointerleave="endCmdrHold(event, ${target.id}, ${opp.id}, -1)"
+                            onpointercancel="endCmdrHold(event, ${target.id}, ${opp.id}, -1)"
+                            oncontextmenu="return false;"
+                            aria-label="Minus 1 commander damage (hold for minus 10)">-</button>
+                        <span id="cmdr-dmg-${target.id}-${opp.id}">${dmg}</span>
+                        <button class="cmdr-plus"
+                            onpointerdown="startCmdrHold(event, ${target.id}, ${opp.id}, 1)"
+                            onpointerup="endCmdrHold(event, ${target.id}, ${opp.id}, 1)"
+                            onpointerleave="endCmdrHold(event, ${target.id}, ${opp.id}, 1)"
+                            onpointercancel="endCmdrHold(event, ${target.id}, ${opp.id}, 1)"
+                            oncontextmenu="return false;"
+                            aria-label="Plus 1 commander damage (hold for plus 10)">+</button>
                     </div>
                 </div>
             `;
@@ -155,11 +314,26 @@ const changeCmdrDmg = (targetId, attackerId, delta) => {
     if (next !== current) {
         target.life -= (next - current);
     }
-    renderCmdrList(target);
-    refreshPlayerObjects();
+
+    // Update modal & player card in place so active press-and-hold isn't interrupted
+    const dmgEl = document.getElementById(`cmdr-dmg-${targetId}-${attackerId}`);
+    if (dmgEl) dmgEl.textContent = next;
+
+    const rowEl = document.getElementById(`cmdr-row-${targetId}-${attackerId}`);
+    if (rowEl) rowEl.classList.toggle("lethal", next >= 21);
+
+    const lifeEl = document.getElementById(`life-${targetId}`);
+    if (lifeEl) lifeEl.textContent = target.life;
+
+    const cmdrBtnEl = document.getElementById(`cmdr-btn-${targetId}`);
+    if (cmdrBtnEl) {
+        const totalCmdr = Object.values(target.commanderDamage).reduce((a, b) => a + b, 0);
+        cmdrBtnEl.textContent = totalCmdr > 0 ? `Cmdr (${totalCmdr})` : "Cmdr";
+    }
 };
 
 closeCmdrBtn.addEventListener("click", () => {
+    clearHoldTimers();
     cmdrModal.classList.add("hidden");
     activeCmdrTargetId = null;
 });
@@ -169,37 +343,37 @@ const getRotationClass = (index, total) => {
     if (total === 2 && index === 0) return "rotate-180";
     if ((total === 3 || total === 4) && index < 2) return "rotate-180";
     if (total === 5) {
-        if (fivePlayerLayout === "sides") {
-            return index < 3 ? "rotate-180" : ""; // 3 on top, 2 on bottom
+        if (layoutMode === "sides") {
+            return index < 3 ? "rotate-180" : "";
         }
         if (index < 2) return "rotate-180";
         if (index === 4) return "rotate-neg-90";
         return "";
     }
     if (total === 6) {
-        if (sixPlayerLayout === "sides") {
-            return index < 3 ? "rotate-180" : ""; // 3 on top, 3 on bottom
+        if (layoutMode === "sides") {
+            return index < 3 ? "rotate-180" : "";
         }
-        if (index === 0) return "rotate-90";      // Left end of table
-        if (index === 1 || index === 2) return "rotate-180"; // Top row
-        if (index === 5) return "rotate-neg-90";  // Right end of table
-        return "";                                // Bottom row
+        if (index === 0) return "rotate-90";
+        if (index === 1 || index === 2) return "rotate-180";
+        if (index === 5) return "rotate-neg-90";
+        return "";
     }
     return "";
 };
 
 const refreshPlayerObjects = () => {
+    clearHoldTimers();
     const total = playerObjects.length;
 
-    // Show layout toggle for 5 or 6 players
     toggleLayoutBtn.classList.toggle("hidden", total !== 5 && total !== 6);
 
     if (total === 5) {
-        playerDiv.className = fivePlayerLayout === "heads" ? "grid-5-heads" : "grid-5-sides";
-        toggleLayoutBtn.textContent = fivePlayerLayout === "heads" ? "Layout: Head" : "Layout: 3×2";
+        playerDiv.className = layoutMode === "heads" ? "grid-5-heads" : "grid-5-sides";
+        toggleLayoutBtn.textContent = layoutMode === "heads" ? "Layout: Head" : "Layout: 3×2";
     } else if (total === 6) {
-        playerDiv.className = sixPlayerLayout === "heads" ? "grid-6-heads" : "grid-6-sides";
-        toggleLayoutBtn.textContent = sixPlayerLayout === "heads" ? "Layout: Heads" : "Layout: 3×3";
+        playerDiv.className = layoutMode === "heads" ? "grid-6-heads" : "grid-6-sides";
+        toggleLayoutBtn.textContent = layoutMode === "heads" ? "Layout: Heads" : "Layout: 3×3";
     } else {
         playerDiv.className = `grid-${total}`;
     }
@@ -211,22 +385,30 @@ const refreshPlayerObjects = () => {
             const cmdrLabel = totalCmdr > 0 ? `Cmdr (${totalCmdr})` : "Cmdr";
 
             return `
-                <div class="player ${rotateClass}">
+                <div class="player ${rotateClass}" style="--player-color: ${p.color};">
                     <div class="player-content">
+                        <div class="tap-zones">
+                            <button class="tap-zone tap-minus"
+                                onpointerdown="startLifeHold(event, ${p.id}, -1)"
+                                onpointerup="endLifeHold(event, ${p.id}, -1)"
+                                onpointerleave="endLifeHold(event, ${p.id}, -1)"
+                                onpointercancel="endLifeHold(event, ${p.id}, -1)"
+                                oncontextmenu="return false;"
+                                aria-label="Minus 1 (hold for minus 10)">−</button>
+                            <button class="tap-zone tap-plus"
+                                onpointerdown="startLifeHold(event, ${p.id}, 1)"
+                                onpointerup="endLifeHold(event, ${p.id}, 1)"
+                                onpointerleave="endLifeHold(event, ${p.id}, 1)"
+                                onpointercancel="endLifeHold(event, ${p.id}, 1)"
+                                oncontextmenu="return false;"
+                                aria-label="Plus 1 (hold for plus 10)">+</button>
+                        </div>
                         <div class="player-header">
-                            <span class="player-name">${p.name}</span>
-                            <div class="card-actions">
-                                <button class="mini-btn" onclick="openCmdrModal(${p.id})">${cmdrLabel}</button>
-                                <button class="mini-btn remove-btn" onclick="removePlayer(${p.id})">×</button>
-                            </div>
+                            <span class="player-name" onclick="openEditModal(${p.id})" title="Tap to edit or remove">${p.name}</span>
+                            <button class="ghost-btn" id="cmdr-btn-${p.id}" onclick="openCmdrModal(${p.id})">${cmdrLabel}</button>
                         </div>
-                        <div class="life">${p.life}</div>
-                        <div class="btn-row">
-                            <button class="minus-big" onclick="addLife(${p.id}, -10)">-10</button>
-                            <button class="minus" onclick="addLife(${p.id}, -1)">-1</button>
-                            <button class="plus" onclick="addLife(${p.id}, 1)">+1</button>
-                            <button class="plus-big" onclick="addLife(${p.id}, 10)">+10</button>
-                        </div>
+                        <div class="life" id="life-${p.id}">${p.life}</div>
+                        <div class="card-footer"></div>
                     </div>
                 </div>
             `;

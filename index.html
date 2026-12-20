@@ -2,11 +2,24 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>MTG Life Tracker</title>
+
+    <!-- PWA / Fullscreen Support -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#101013">
+
+    <!-- iOS (Safari) Standalone Support -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="LifeTracker">
+    <link rel="apple-touch-icon" href="icon-192.png">
+
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+    <button id="ToggleToolbar" title="Hide or show toolbar">▲ Hide</button>
+
     <header id="Controls">
         <div class="ctrl-group">
             <button id="AddPlayer">+ Player</button>
@@ -14,13 +27,11 @@
             <button id="ToggleLayout" class="hidden">Layout: Head</button>
         </div>
         <div class="ctrl-group">
-            <button id="FirstPlayer">1st</button>
+            <button id="RandomPlayer">Random</button>
             <button id="RollD6">D6</button>
             <button id="RollD20">D20</button>
         </div>
-        <label class="toggle-label">
-            <input type="checkbox" id="NoSleep"> Awake
-        </label>
+        <button id="NoSleep" class="awake-btn" type="button">Awake: Off</button>
     </header>
 
     <div id="Toast" class="hidden"></div>
@@ -35,6 +46,29 @@
                 <button id="CloseCmdr">Done</button>
             </div>
             <div id="CmdrList"></div>
+        </div>
+    </div>
+
+    <!-- Edit Player Name & Color Modal -->
+    <div id="EditModal" class="modal hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <span>Edit Player</span>
+                <button id="CloseEdit">Cancel</button>
+            </div>
+            <div class="edit-form">
+                <label for="EditNameInput">Name</label>
+                <input type="text" id="EditNameInput" maxlength="20" placeholder="Player Name">
+
+                <label>Color</label>
+                <div class="color-presets" id="ColorPresets"></div>
+                <input type="color" id="EditColorInput" value="#daa520">
+
+                <div class="edit-actions">
+                    <button id="SaveEditBtn" class="save-btn">Save</button>
+                    <button id="RemovePlayerBtn" class="danger-btn">Remove</button>
+                </div>
+            </div>
         </div>
     </div>
 
