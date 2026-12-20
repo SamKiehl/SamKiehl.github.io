@@ -1,98 +1,91 @@
-var noSleepOn = false;
-
+let noSleepOn = false;
 let wakeLock = null;
 
+const playerDiv = document.getElementById("Players");
+const keepScreenAwake = document.getElementById("NoSleep");
+const addPlayer = document.getElementById("AddPlayer");
 
-var playerDiv = document.getElementById("Players");
+const startingLife = 40;
+let numPlayers = 0;
+const playerObjects = [];
 
-var startingLife = 40;
-var numPlayers = 0;
-
-var playerObjects = [];
-
-// Function to generate new elements based on number of players.
-
-var keepScreenAwake = document.getElementById("NoSleep");
-
-keepScreenAwake.addEventListener("click", () => {
-    if(noSleepOn){
+keepScreenAwake.addEventListener("change", () => {
+    if (noSleepOn) {
         releaseWakeLock();
-        alert("Screen Lock Disabled");
         noSleepOn = false;
-        return;
-      }
-      requestWakeLock();
-      alert("Screen Lock Enabled");
-      noSleepOn = true;
-    });
-    
-    var addPlayer = document.getElementById("AddPlayer");
-    
-    addPlayer.addEventListener("click", () => {
-      numPlayers++;
-    x = generateNewPlayer(startingLife, numPlayers);
-    //console.log(x);
-    playerObjects.push(x);
-    
-    
-    refreshPlayerObjects();
-    
-    playerDiv.innerHTML = players;
-    
-  });
-  
-  generateNewPlayer = (startingLife, numPlayers) => {
-    const number = numPlayers;
-    x = {};
-    x.name = `Player ${number}`;
-    x.index = number - 1;
-    x.life = startingLife;
-    x.addLife = (amount) => {x.life += amount};
-    x.html = `<div class="player">${x.name}<br><div id="Life"><b>${x.life}</b></div><br><button onclick="addLife(${x.index}, -10);", id="MinusMinus"><b> -10 </b></button><button onclick="addLife(${x.index}, -1);", id="Minus"><b> -1 </b></button>  <button onclick="addLife(${x.index}, 1);", id="Plus"><b> +1 </b></button><button onclick="addLife(${x.index}, 10);", id="PlusPlus"><b> +10 </b></button></div>`;
-    x.updateHTML = () => x.html = `<div class="player">${x.name}<br><div id="Life"><b>${x.life}</b></div><br><button onclick="addLife(${x.index}, -10);", id="MinusMinus"><b> -10 </b></button><button onclick="addLife(${x.index}, -1);", id="Minus"><b> -1 </b></button>  <button onclick="addLife(${x.index}, 1);", id="Plus"><b> +1 </b></button><button onclick="addLife(${x.index}, 10);", id="PlusPlus"><b> +10 </b></button></div>`;
-    
-    //console.log(x);
-    return x;
-  }
-  
-  addLife = (playerNumber, amount) => {
-    //console.log(`PlayerNumber: ${playerNumber}`)
-    x = playerObjects[playerNumber];
-    
-    
-    x.addLife(amount);
-    refreshPlayerObjects();
-  }
-  
-  refreshPlayerObjects = () => {
-    players = ``;
-    for(let y in playerObjects){
-      playerObjects[y].updateHTML();
-      players += playerObjects[y].html;
-      
-      console.log(y)
-        players += ((y % 2 == 1)) ? '<br><br>':'';
+    } else {
+        requestWakeLock();
+        noSleepOn = true;
     }
-    playerDiv.innerHTML = players;
-  }
-  
-  // Function to request a wake lock
-  requestWakeLock = async () => {
+});
+
+addPlayer.addEventListener("click", () => {
+    if (numPlayers >= 6) return; // Keeps grid legible on mobile
+    numPlayers++;
+    playerObjects.push(generateNewPlayer(startingLife, numPlayers));
+    refreshPlayerObjects();
+});
+
+const generateNewPlayer = (startingLife, number) => {
+    return {
+        name: `Player ${number}`,
+        index: number - 1,
+        life: startingLife,
+        addLife(amount) {
+            this.life += amount;
+        }
+    };
+};
+
+const addLife = (playerNumber, amount) => {
+    playerObjects[playerNumber].addLife(amount);
+    refreshPlayerObjects();
+};
+
+const getRotationClass = (index, total) => {
+    // Flip players in the top half of the screen so they face the opposite edge
+    if (total === 2 && index === 0) return "rotate-180";
+    if (total >= 3 && total <= 6 && index < 2) return "rotate-180";
+    return "";
+};
+
+const refreshPlayerObjects = () => {
+    const total = playerObjects.length;
+    playerDiv.className = `grid-${total}`;
+
+    playerDiv.innerHTML = playerObjects
+        .map((p, i) => {
+            const rotateClass = getRotationClass(i, total);
+            return `
+                <div class="player ${rotateClass}">
+                    <div class="player-name">${p.name}</div>
+                    <div class="life">${p.life}</div>
+                    <div class="btn-row">
+                        <button class="minus-big" onclick="addLife(${p.index}, -10)">-10</button>
+                        <button class="minus" onclick="addLife(${p.index}, -1)">-1</button>
+                        <button class="plus" onclick="addLife(${p.index}, 1)">+1</button>
+                        <button class="plus-big" onclick="addLife(${p.index}, 10)">+10</button>
+                    </div>
+                </div>
+            `;
+        })
+        .join("");
+};
+
+const requestWakeLock = async () => {
     try {
-      wakeLock = await navigator.wakeLock.request('screen');
-      console.log('Screen wake lock engaged!');
+        wakeLock = await navigator.wakeLock.request("screen");
+        console.log("Screen wake lock engaged!");
     } catch (error) {
-      console.error(`${error.name}, ${error.message}`);
+        console.error(`${error.name}, ${error.message}`);
     }
-  }
-  
-  // Function to release the wake lock
-  releaseWakeLock = () => {
+};
+
+const releaseWakeLock = () => {
     if (wakeLock !== null) {
-      wakeLock.release().then(() => {
-        console.log('Screen wake lock released.');
-      });
-      wakeLock = null;
+        wakeLock.release().then(() => {
+            console.log("Screen wake lock released.");
+        });
+        wakeLock = null;
     }
-  }
-  
+};

@@ -2,19 +2,20 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>MTG Life Tracker</title>
     <link rel="stylesheet" href="styles.css">
+</head>
 <body>
-    
+    <header id="Controls">
+        <button id="AddPlayer">+ Player</button>
+        <label class="toggle-label">
+            <input type="checkbox" id="NoSleep"> Keep Awake
+        </label>
+    </header>
 
-    <h1>MTG Life Tracker</h1>
+    <main id="Players" class="grid-0"></main>
 
-    <button id="AddPlayer">Add Player</button><input type="checkbox", id="NoSleep">Keep Screen Awake</input>
-
-    <br><br>
-
-    <div id="Players"></div>
     <script src="script.js"></script>
 </body>
 </html>
