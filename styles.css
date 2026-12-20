@@ -1,5 +1,6 @@
 * {
     box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -307,6 +308,8 @@ body {
     align-items: center;
     padding: 0 18px;
     transition: background-color 0.12s, color 0.12s;
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .tap-minus { justify-content: flex-start; }

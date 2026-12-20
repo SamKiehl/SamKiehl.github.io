@@ -83,6 +83,24 @@ keepScreenAwake.addEventListener("click", () => {
     keepScreenAwake.classList.toggle("active", noSleepOn);
     keepScreenAwake.textContent = noSleepOn ? "Awake: On" : "Awake: Off";
 
+    const fullscreenBtn = document.getElementById("FullscreenBtn");
+
+    fullscreenBtn.addEventListener("click", () => {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch((err) => {
+                console.error(`Fullscreen error: ${err.message}`);
+            });
+        } else {
+            document.exitFullscreen();
+        }
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+        const isFull = !!document.fullscreenElement;
+        fullscreenBtn.classList.toggle("active", isFull);
+        fullscreenBtn.textContent = isFull ? "Exit Full" : "Fullscreen";
+    });
+
     if (noSleepOn) {
         requestWakeLock();
     } else {
