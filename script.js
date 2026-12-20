@@ -5,11 +5,14 @@ const startingLife = 40;
 let playerObjects = [];
 let activeCmdrTargetId = null;
 let toastTimer = null;
+let fivePlayerLayout = "heads"; // "heads" or "sides" (3x2)
+let sixPlayerLayout = "heads";  // "heads" or "sides" (3x3)
 
 const playerDiv = document.getElementById("Players");
 const keepScreenAwake = document.getElementById("NoSleep");
 const addPlayerBtn = document.getElementById("AddPlayer");
 const resetBtn = document.getElementById("ResetGame");
+const toggleLayoutBtn = document.getElementById("ToggleLayout");
 const firstPlayerBtn = document.getElementById("FirstPlayer");
 const rollD6Btn = document.getElementById("RollD6");
 const rollD20Btn = document.getElementById("RollD20");
@@ -36,6 +39,17 @@ keepScreenAwake.addEventListener("change", () => {
         requestWakeLock();
         noSleepOn = true;
     }
+});
+
+// 5- and 6-Player Layout Toggle
+toggleLayoutBtn.addEventListener("click", () => {
+    const total = playerObjects.length;
+    if (total === 5) {
+        fivePlayerLayout = fivePlayerLayout === "heads" ? "sides" : "heads";
+    } else if (total === 6) {
+        sixPlayerLayout = sixPlayerLayout === "heads" ? "sides" : "heads";
+    }
+    refreshPlayerObjects();
 });
 
 // Add / Remove / Reset
@@ -139,7 +153,6 @@ const changeCmdrDmg = (targetId, attackerId, delta) => {
     const next = Math.max(0, current + delta);
     target.commanderDamage[attackerId] = next;
     if (next !== current) {
-        // Optional: also sync life total with commander damage
         target.life -= (next - current);
     }
     renderCmdrList(target);
@@ -156,22 +169,40 @@ const getRotationClass = (index, total) => {
     if (total === 2 && index === 0) return "rotate-180";
     if ((total === 3 || total === 4) && index < 2) return "rotate-180";
     if (total === 5) {
+        if (fivePlayerLayout === "sides") {
+            return index < 3 ? "rotate-180" : ""; // 3 on top, 2 on bottom
+        }
         if (index < 2) return "rotate-180";
-        if (index === 4) return "rotate-90"; // Sideways player at the end of the 4-person table
+        if (index === 4) return "rotate-neg-90";
         return "";
     }
     if (total === 6) {
-        if (index === 0) return "rotate-180";     // Top head
-        if (index === 1 || index === 3) return "rotate-90";     // Left edge
-        if (index === 2 || index === 4) return "rotate-neg-90"; // Right edge
-        return "";                                 // Bottom head
+        if (sixPlayerLayout === "sides") {
+            return index < 3 ? "rotate-180" : ""; // 3 on top, 3 on bottom
+        }
+        if (index === 0) return "rotate-90";      // Left end of table
+        if (index === 1 || index === 2) return "rotate-180"; // Top row
+        if (index === 5) return "rotate-neg-90";  // Right end of table
+        return "";                                // Bottom row
     }
     return "";
 };
 
 const refreshPlayerObjects = () => {
     const total = playerObjects.length;
-    playerDiv.className = `grid-${total}`;
+
+    // Show layout toggle for 5 or 6 players
+    toggleLayoutBtn.classList.toggle("hidden", total !== 5 && total !== 6);
+
+    if (total === 5) {
+        playerDiv.className = fivePlayerLayout === "heads" ? "grid-5-heads" : "grid-5-sides";
+        toggleLayoutBtn.textContent = fivePlayerLayout === "heads" ? "Layout: Head" : "Layout: 3×2";
+    } else if (total === 6) {
+        playerDiv.className = sixPlayerLayout === "heads" ? "grid-6-heads" : "grid-6-sides";
+        toggleLayoutBtn.textContent = sixPlayerLayout === "heads" ? "Layout: Heads" : "Layout: 3×3";
+    } else {
+        playerDiv.className = `grid-${total}`;
+    }
 
     playerDiv.innerHTML = playerObjects
         .map((p, i) => {
